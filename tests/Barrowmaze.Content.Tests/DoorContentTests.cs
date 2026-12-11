@@ -112,6 +112,58 @@ public class DoorContentTests
     }
 
     /// <summary>
+    /// Where a passage meets a chamber with no door, no wall may cross it: not a straight wall, and not the curve
+    /// of a round room (which touches the passage's end at its middle).
+    /// </summary>
+    [Fact]
+    public void Passage_ends_without_a_door_are_open()
+    {
+        static bool Blocks(Barrowmaze.Rendering.Segment wall, Barrowmaze.Rendering.Point m)
+        {
+            const double eps = 1e-6;
+            if (wall is Barrowmaze.Rendering.ArcSegment arc)
+            {
+                double d = Math.Sqrt((m.X - arc.Center.X) * (m.X - arc.Center.X) + (m.Y - arc.Center.Y) * (m.Y - arc.Center.Y));
+                if (Math.Abs(d - arc.Radius) > eps) return false;
+                static double Angle(Barrowmaze.Rendering.Point p, Barrowmaze.Rendering.Point c) => Math.Atan2(p.Y - c.Y, p.X - c.X);
+                static double Norm(double a) => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+                double start = Angle(arc.From, arc.Center), span = Norm(Angle(arc.To, arc.Center) - start), at = Norm(Angle(m, arc.Center) - start);
+                if (!arc.Clockwise) { span = Norm(-span); at = Norm(-at); }
+                return at > eps && at < span - eps;
+            }
+            var (a, b) = (wall.From, wall.To);
+            double cross = (b.X - a.X) * (m.Y - a.Y) - (b.Y - a.Y) * (m.X - a.X);
+            double dot = (m.X - a.X) * (b.X - a.X) + (m.Y - a.Y) * (b.Y - a.Y);
+            double len = (b.X - a.X) * (b.X - a.X) + (b.Y - a.Y) * (b.Y - a.Y);
+            return Math.Abs(cross) < eps && dot > eps && dot < len - eps;
+        }
+
+        int round = 0;
+        foreach (var crypt in Crypts.Value.Take(1500))
+        {
+            var layout = crypt.Layout!;
+            var map = Barrowmaze.Rendering.CryptMapBuilder.Build(crypt);
+            foreach (var c in layout.Connections)
+            {
+                bool moved = c.Type == ConnectionType.Door && c.DoorAt == DoorEnd.Attach;
+                var ends = new List<(Barrowmaze.Rendering.LineSegment Edge, int Chamber)>();
+                if (!(c.Type == ConnectionType.Secret || moved))
+                    ends.Add((Barrowmaze.Rendering.GeometryBuilder.Edge(c.AttachCell.X, c.AttachCell.Y, c.AttachSide), c.ToChamber));
+                if (!(c.ExitType == ExitType.Door && !moved))
+                    ends.Add((Barrowmaze.Rendering.GeometryBuilder.Edge(c.ExitCell.X, c.ExitCell.Y, c.ExitSide), c.FromChamber));
+                foreach (var (edge, chamber) in ends)
+                {
+                    if (layout.Placement(chamber).Geomorph.Circular) round++;
+                    var mid = new Barrowmaze.Rendering.Point((edge.From.X + edge.To.X) / 2, (edge.From.Y + edge.To.Y) / 2);
+                    Assert.False(map.Walls.Any(w => Blocks(w, mid)),
+                        $"Seed {crypt.Seed}: passage {c.FromChamber}->{c.ToChamber} is walled off where it meets chamber {chamber}");
+                }
+            }
+        }
+        Assert.True(round > 20, $"only {round} open passage ends meet a round room");
+    }
+
+    /// <summary>
     /// The attached chamber (ToChamber) is always the one nearer the entrance: each chamber joins by one passage
     /// to an earlier one, so the map is a tree rooted at the entrance. The hiding alcove relies on this.
     /// </summary>

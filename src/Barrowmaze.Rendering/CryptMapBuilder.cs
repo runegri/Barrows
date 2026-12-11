@@ -66,9 +66,13 @@ public static class CryptMapBuilder
             var model = GeometryBuilder.Build(placed.Geomorph);
             double ox = placed.OffsetX, oy = placed.OffsetY;
 
-            foreach (var wall in model.Walls)
+            var floor = model.FloorShapes.Select(f => Move(f, ox, oy)).ToList();
+            var tileWalls = model.Walls.Select(w => Move(w, ox, oy)).ToList();
+            if (placed.Geomorph.Circular)
+                tileWalls = OpenRoundWall(floor.OfType<FloorCircle>().Single(), OpenEdgesOf(placed.ChamberNumber, layout), floor);
+
+            foreach (var moved in tileWalls)
             {
-                var moved = Move(wall, ox, oy);
                 // The attached tile's wall opens onto the passage; a door at this end is added below.
                 if (moved is LineSegment line && AttachEdgeOf(line, attachEdges) is not null) continue;
                 walls.Add(moved);
@@ -108,7 +112,6 @@ public static class CryptMapBuilder
                 exits.Add(moved);
             }
 
-            var floor = model.FloorShapes.Select(f => Move(f, ox, oy)).ToList();
             tiles.Add(new MapTile(placed.ChamberNumber, placed.Geomorph.Name, floor, LabelPoint(placed)));
         }
 
@@ -172,6 +175,76 @@ public static class CryptMapBuilder
             if (edge == wall) return connection;
         }
         return null;
+    }
+
+    /// <summary>Edges of a chamber's wall where a passage opens into it with no door.</summary>
+    private static List<LineSegment> OpenEdgesOf(int chamber, CryptLayout layout) =>
+    [
+        .. layout.Connections.Where(c => c.ToChamber == chamber && !DoorAtAttach(c))
+            .Select(c => GeometryBuilder.Edge(c.AttachCell.X, c.AttachCell.Y, c.AttachSide)),
+        .. layout.Connections.Where(c => c.FromChamber == chamber && !DoorAtExit(c))
+            .Select(c => GeometryBuilder.Edge(c.ExitCell.X, c.ExitCell.Y, c.ExitSide)),
+    ];
+
+    /// <summary>
+    /// The wall of a round chamber, with a gap where each open passage meets it. A passage edge touches the circle
+    /// only at its middle, so the gap runs between the points where the passage's side walls, carried on, cross the
+    /// circle; short walls join those points to the passage, and a floor strip fills the sliver between.
+    /// Doors need no gap: their marker is drawn across the edge.
+    /// </summary>
+    private static List<Segment> OpenRoundWall(FloorCircle circle, List<LineSegment> openings, List<FloorShape> floor)
+    {
+        var (c, r) = (circle.Center, circle.Radius);
+        Point At(double angle) => new(c.X + r * Math.Cos(angle), c.Y + r * Math.Sin(angle));
+        static double Norm(double a) => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+
+        var walls = new List<Segment>();
+        var gaps = new List<(double Start, double Length)>();
+        foreach (var edge in openings)
+        {
+            bool horizontal = edge.From.Y == edge.To.Y;
+            // Where the line through each end of the edge, square to it, crosses the circle on the edge's side.
+            Point Cross(Point p)
+            {
+                if (horizontal)
+                {
+                    double h = Math.Sqrt(Math.Max(0, r * r - (p.X - c.X) * (p.X - c.X)));
+                    return new Point(p.X, p.Y < c.Y ? c.Y - h : c.Y + h);
+                }
+                double w = Math.Sqrt(Math.Max(0, r * r - (p.Y - c.Y) * (p.Y - c.Y)));
+                return new Point(p.X < c.X ? c.X - w : c.X + w, p.Y);
+            }
+
+            var (a, b) = (Cross(edge.From), Cross(edge.To));
+            walls.Add(new LineSegment(edge.From, a));
+            walls.Add(new LineSegment(edge.To, b));
+            floor.Add(new FloorPath([new LineSegment(edge.From, edge.To), new LineSegment(edge.To, b), new LineSegment(b, a), new LineSegment(a, edge.From)]));
+
+            double angleA = Norm(Math.Atan2(a.Y - c.Y, a.X - c.X)), angleB = Norm(Math.Atan2(b.Y - c.Y, b.X - c.X));
+            double length = Norm(angleB - angleA);
+            gaps.Add(length <= Math.PI ? (angleA, length) : (angleB, Norm(angleA - angleB)));
+        }
+
+        if (gaps.Count == 0)
+        {
+            walls.Add(new ArcSegment(At(-Math.PI / 2), At(Math.PI / 2), c, r, Clockwise: true));
+            walls.Add(new ArcSegment(At(Math.PI / 2), At(-Math.PI / 2), c, r, Clockwise: true));
+            return walls;
+        }
+
+        // Clockwise (on screen) from the end of each gap to the start of the next, in pieces of at most 180°.
+        gaps.Sort((x, y) => x.Start.CompareTo(y.Start));
+        for (int i = 0; i < gaps.Count; i++)
+        {
+            double from = gaps[i].Start + gaps[i].Length;
+            double to = gaps[(i + 1) % gaps.Count].Start;
+            double span = Norm(to - from);
+            if (gaps.Count == 1) span = 2 * Math.PI - gaps[0].Length;
+            int pieces = (int)Math.Ceiling(span / (Math.PI * 0.99));
+            for (int k = 0; k < pieces; k++)
+                walls.Add(new ArcSegment(At(from + span * k / pieces), At(from + span * (k + 1) / pieces), c, r, Clockwise: true));
+        }
+        return walls;
     }
 
     /// <summary>A door (secret or not) at the start of the passage, in the attached chamber's wall.</summary>
