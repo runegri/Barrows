@@ -65,7 +65,7 @@ public class SeededRngTests
     public void Chance_edges_are_exact()
     {
         var rng = new SeededRng(5);
-        Assert.False(Enumerable.Range(0, 1000).Any(_ => rng.Chance(0)));
+        Assert.DoesNotContain(Enumerable.Range(0, 1000), _ => rng.Chance(0));
         Assert.True(Enumerable.Range(0, 1000).All(_ => rng.Chance(1)));
     }
 

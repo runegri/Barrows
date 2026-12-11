@@ -85,16 +85,29 @@ public class CryptGeneratorTests
     /// Fingerprint of the table picks for fixed seeds. First taken before map layout existed (phase 3, f944cc0);
     /// renewed once when the level and room-count rolls moved to their own forked streams.
     /// Layout uses its own forked RNG, so adding or changing it must not change any table result.
+    /// The text is built in the invariant culture, because money amounts format with the current
+    /// culture's digit grouping ("1 400" in nb-NO, "1,400" in en-US) and the hash must be the same on every machine.
     /// </summary>
     [Fact]
     public void Table_picks_are_unchanged_by_layout()
     {
-        var text = string.Join("\n", Enumerable.Range(0, 200).Select(i => Describe(Generator.Generate(new GenerationSettings { Seed = $"golden-{i}" }))));
+        var culture = System.Globalization.CultureInfo.CurrentCulture;
+        string text;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
+            text = string.Join("\n", Enumerable.Range(0, 200).Select(i => Describe(Generator.Generate(new GenerationSettings { Seed = $"golden-{i}" }))));
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = culture;
+        }
+
         var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)));
         Assert.Equal(ExpectedHash, hash);
     }
 
-    private const string ExpectedHash = "08A8097BE3294440C3D277888DEAE931195709988FAEB015B1F917F8A8C75C4A";
+    private const string ExpectedHash = "642364145E7A536845E931225807779176CE07807009101D005E945FC9391CA4";
 
     [Fact]
     public void Log_records_picks()
