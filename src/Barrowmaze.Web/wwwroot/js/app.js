@@ -23,11 +23,12 @@ window.barrowmaze = {
   }
 };
 
-// Rasterises an inline SVG map to a WebP file and downloads it, leaving out elements marked data-export="omit".
+// Rasterises an inline SVG map to a WebP file and downloads it. Unless withDetails is set (the GM map), elements
+// marked data-export="omit" are left out (the player map).
 // The SVG's styles come from app.css, which a standalone image cannot see, so the computed style of every
 // element is copied inline first.
 // Returns null on success, or a message saying what went wrong.
-window.barrowmaze.exportMapWebp = async function (svg, width, height, fileName) {
+window.barrowmaze.exportMapWebp = async function (svg, width, height, fileName, withDetails = false) {
   const props = ["fill", "fill-opacity", "stroke", "stroke-width", "stroke-opacity", "stroke-dasharray",
     "stroke-linejoin", "stroke-linecap", "opacity", "font-family", "font-size", "font-weight",
     "text-anchor", "dominant-baseline", "visibility", "display"];
@@ -39,9 +40,9 @@ window.barrowmaze.exportMapWebp = async function (svg, width, height, fileName) 
     const cs = getComputedStyle(src[i]);
     dst[i].setAttribute("style", props.map(p => `${p}:${cs.getPropertyValue(p)}`).join(";"));
   }
-  // Tooltips are not part of the picture, and neither are room numbers and secret-door markers (marked data-export="omit"),
-  // so the image can go straight onto a virtual tabletop.
-  clone.querySelectorAll('title, [data-export="omit"]').forEach(el => el.remove());
+  // Tooltips are not part of the picture. The player map also leaves out room numbers and secret-door markers
+  // (marked data-export="omit"), so it can go straight onto a virtual tabletop.
+  clone.querySelectorAll(withDetails ? "title" : 'title, [data-export="omit"]').forEach(el => el.remove());
   clone.setAttribute("width", width);
   clone.setAttribute("height", height);
   clone.style.maxWidth = "none";

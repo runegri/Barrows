@@ -15,14 +15,17 @@ public static class MapExport
     public static (int Width, int Height) PixelSize(Bounds bounds) =>
         ((int)Math.Round(bounds.Width * PixelsPerCell), (int)Math.Round(bounds.Height * PixelsPerCell));
 
-    /// <summary>"barrowmaze-761624-tier2-5rooms.webp". The seed keeps letters, digits and '-'; anything else becomes '_'.</summary>
-    public static string FileName(string seed, PartyTier tier, int rooms)
+    /// <summary>
+    /// "barrowmaze-761624-tier2-5rooms.webp" for the player map, "barrowmaze-761624-tier2-5rooms-gm.webp" for the GM map.
+    /// The seed keeps letters, digits and '-'; anything else becomes '_'.
+    /// </summary>
+    public static string FileName(string seed, PartyTier tier, int rooms, bool gm = false)
     {
         var safe = new StringBuilder();
         foreach (var c in seed.Trim())
             safe.Append(char.IsAsciiLetterOrDigit(c) || c == '-' ? c : '_');
         if (safe.Length == 0) safe.Append("crypt");
         if (safe.Length > 40) safe.Length = 40;
-        return $"barrowmaze-{safe}-{tier.Suffix().ToLowerInvariant()}-{rooms}rooms.webp";
+        return $"barrowmaze-{safe}-{tier.Suffix().ToLowerInvariant()}-{rooms}rooms{(gm ? "-gm" : "")}.webp";
     }
 }

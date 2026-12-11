@@ -79,7 +79,7 @@
         @foreach (var edge in _map.SecretDoors)
         {
             var mid = new Point((edge.From.X + edge.To.X) / 2, (edge.From.Y + edge.To.Y) / 2);
-            @* Shown on the page only: the wall under it is drawn with the other walls, so the export shows a plain wall. *@
+            @* Left out of the player map export: the wall under it is drawn with the other walls, so that shows a plain wall. *@
             <g class="secret-door" data-export="omit">
                 <rect x="@P(mid.X - 0.2)" y="@P(mid.Y - 0.2)" width="@P(0.4)" height="@P(0.4)" />
                 <text x="@P(mid.X)" y="@P(mid.Y)" font-size="@P(0.38)">S</text>
@@ -88,7 +88,7 @@
 
         @foreach (var tile in _map.Tiles)
         {
-            @* Room numbers (like the secret-door markers) are for this page only; the exported image leaves them out (see exportMapWebp in app.js). *@
+            @* Room numbers (like the secret-door markers) are left out of the player map export (see exportMapWebp in app.js). *@
             <g class="map-label" data-export="omit">
                 <circle cx="@P(tile.LabelAt.X)" cy="@P(tile.LabelAt.Y)" r="@P(0.36)" />
                 <text x="@P(tile.LabelAt.X)" y="@P(tile.LabelAt.Y)" font-size="@P(0.44)">@tile.ChamberNumber</text>
@@ -96,7 +96,8 @@
         }
     </svg>
     <figcaption>
-        <button class="export" @onclick="Export" disabled="@exporting" title="@ExportTitle">@(exporting ? "Exporting…" : "Export map")</button>
+        <button class="export" @onclick="() => Export(gm: false)" disabled="@(exporting is not null)" title="@ExportTitle(gm: false)">@(exporting == false ? "Exporting…" : "Export player map")</button>
+        <button class="export" @onclick="() => Export(gm: true)" disabled="@(exporting is not null)" title="@ExportTitle(gm: true)">@(exporting == true ? "Exporting…" : "Export GM map")</button>
         <span>1 square = 5 feet</span>
         @if (Water is "ankle")
         {
@@ -132,30 +133,31 @@
     [Parameter] public string? PageUrl { get; set; }
 
     private ElementReference svg;
-    private bool exporting;
+    /// <summary>The export running: true for the GM map, false for the player map, null when none is.</summary>
+    private bool? exporting;
     private string? exportError;
 
-    private string ExportTitle
+    private string ExportTitle(bool gm)
     {
-        get
-        {
-            var (w, h) = MapExport.PixelSize(_map.Bounds);
-            return $"Download the map as a WebP image, {w} × {h} px (100 px per 5 ft square)";
-        }
+        var (w, h) = MapExport.PixelSize(_map.Bounds);
+        var what = gm
+            ? "the map as shown here, with room numbers and secret doors"
+            : "the map for players or a virtual tabletop, without room numbers and with secret doors drawn as wall";
+        return $"Download {what}, as a WebP image, {w} × {h} px (100 px per 5 ft square)";
     }
 
-    private async Task Export()
+    private async Task Export(bool gm)
     {
-        exporting = true;
+        exporting = gm;
         exportError = null;
         StateHasChanged();
         await Task.Yield(); // let "Exporting…" show before the browser gets busy
 
         var (w, h) = MapExport.PixelSize(_map.Bounds);
-        var name = MapExport.FileName(Crypt.Seed, Crypt.Level, Crypt.Chambers.Count);
-        try { exportError = await JS.InvokeAsync<string?>("barrowmaze.exportMapWebp", svg, w, h, name); }
+        var name = MapExport.FileName(Crypt.Seed, Crypt.Level, Crypt.Chambers.Count, gm);
+        try { exportError = await JS.InvokeAsync<string?>("barrowmaze.exportMapWebp", svg, w, h, name, gm); }
         catch (JSException ex) { exportError = "Export failed: " + ex.Message; }
-        finally { exporting = false; }
+        finally { exporting = null; }
     }
 
     private readonly string _id = "map-" + Guid.NewGuid().ToString("N")[..8];

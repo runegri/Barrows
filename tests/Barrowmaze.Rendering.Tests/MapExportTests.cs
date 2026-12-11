@@ -32,6 +32,10 @@ public class MapExportTests
         Assert.Equal(expected, MapExport.FileName(seed, tier, rooms));
 
     [Fact]
+    public void Gm_map_file_name_ends_in_gm() =>
+        Assert.Equal("barrowmaze-761624-tier2-5rooms-gm.webp", MapExport.FileName("761624", PartyTier.Tier2, 5, gm: true));
+
+    [Fact]
     public void Long_seeds_are_cut()
     {
         var name = MapExport.FileName(new string('a', 100), PartyTier.Tier1, 2);
