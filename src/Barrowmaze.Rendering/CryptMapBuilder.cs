@@ -23,7 +23,10 @@ public sealed class MapRenderModel
 
     public required IReadOnlyList<AlcoveNiche> Alcoves { get; init; }
 
-    /// <summary>Wall edges that hold a secret door.</summary>
+    /// <summary>
+    /// Wall edges that hold a secret door. They are also in <see cref="Walls"/>, so leaving out the marker
+    /// (as the image export does) shows a plain wall.
+    /// </summary>
     public required IReadOnlyList<LineSegment> SecretDoors { get; init; }
 
     /// <summary>Unused arm ends drawn as collapsed passages.</summary>
@@ -47,7 +50,7 @@ public static class CryptMapBuilder
 
         // Edges where a corridor meets a tile: (cell, side) seen from the tile.
         var attachEdges = layout.Connections.ToDictionary(c => (c.AttachCell, c.AttachSide));
-        var exitEdges = layout.Connections.Select(c => (c.ExitCell, c.ExitSide)).ToHashSet();
+        var exitEdges = layout.Connections.ToDictionary(c => (c.ExitCell, c.ExitSide));
 
         var tiles = new List<MapTile>();
         var walls = new List<Segment>();
@@ -66,12 +69,8 @@ public static class CryptMapBuilder
             foreach (var wall in model.Walls)
             {
                 var moved = Move(wall, ox, oy);
-                if (moved is LineSegment line && AttachEdgeOf(line, attachEdges) is { } connection)
-                {
-                    // The attached tile's wall opens onto the passage, unless the way in is a secret door.
-                    if (connection.Type == ConnectionType.Secret) secret.Add(line);
-                    else continue;
-                }
+                // The attached tile's wall opens onto the passage; a door at this end is added below.
+                if (moved is LineSegment line && AttachEdgeOf(line, attachEdges) is not null) continue;
                 walls.Add(moved);
             }
 
@@ -83,19 +82,56 @@ public static class CryptMapBuilder
             {
                 var moved = Move(exit, placed.OffsetX, placed.OffsetY);
                 var cell = new GridCell(moved.CellX, moved.CellY).Step(moved.Facing.Opposite());
-                bool connected = exitEdges.Contains((cell, moved.Facing)) || attachEdges.ContainsKey((cell, moved.Facing));
+                var by = exitEdges.GetValueOrDefault((cell, moved.Facing));
+                bool connected = by is not null || attachEdges.ContainsKey((cell, moved.Facing));
                 // Connected open exits become part of the corridor; unused ones are walled off and get an
-                // alcove or rubble below (layout.ArmEnds). Doors and stairs are always drawn.
+                // alcove or rubble below (layout.ArmEnds). Stairs are always drawn, and so are doors, unless
+                // the door was moved to the start of its passage (this end is then open) or is secret.
                 if (moved.Type == ExitType.Open)
                 {
                     if (!connected) walls.Add(GeometryBuilder.Edge(cell.X, cell.Y, moved.Facing));
                     continue;
+                }
+                if (moved.Type == ExitType.Door && by is { Type: ConnectionType.Door })
+                {
+                    if (by.DoorAt == DoorEnd.Attach) continue;
+                    if (by.SecretDoor)
+                    {
+                        // Seen from the attached chamber (the side explorers come from) the passage is a dead end:
+                        // a burial alcove against the secret door makes it an ordinary alcove.
+                        AddSecretDoor(GeometryBuilder.Edge(cell.X, cell.Y, moved.Facing), walls, secret);
+                        var front = by.Corridor[^1];
+                        if (by.HidingAlcove) alcoves.Add(GeometryBuilder.NicheAgainst(front.X, front.Y, moved.Facing.Opposite()));
+                        continue;
+                    }
                 }
                 exits.Add(moved);
             }
 
             var floor = model.FloorShapes.Select(f => Move(f, ox, oy)).ToList();
             tiles.Add(new MapTile(placed.ChamberNumber, placed.Geomorph.Name, floor, LabelPoint(placed)));
+        }
+
+        // Doors at the start of a passage, in the attached tile's wall (or across its open exit, when the passage
+        // attaches to one). Added per connection, since an open exit has no wall edge on the tile to replace.
+        foreach (var connection in layout.Connections)
+        {
+            var edge = GeometryBuilder.Edge(connection.AttachCell.X, connection.AttachCell.Y, connection.AttachSide);
+            if (SecretAtAttach(connection))
+            {
+                // In the attached chamber's own wall, which explorers see from inside that chamber: a burial alcove
+                // in the chamber, against the door, hides it among the chamber's other alcoves. (Not in the passage
+                // behind it, which is only reached through the door.)
+                AddSecretDoor(edge, walls, secret);
+                if (connection.HidingAlcove && NeedsNiche(layout.Placement(connection.ToChamber), connection.AttachCell))
+                    alcoves.Add(GeometryBuilder.NicheAgainst(connection.AttachCell.X, connection.AttachCell.Y, connection.AttachSide));
+            }
+            else if (DoorAtAttach(connection))
+            {
+                // The door marker draws the wall across the opening.
+                var first = connection.Corridor[0];
+                exits.Add(new RenderExit(first.X, first.Y, connection.AttachSide, ExitType.Door, edge.From, edge.To));
+            }
         }
 
         // Unused arm ends: a burial alcove (the same niche as alcoves in rooms) or rubble.
@@ -138,9 +174,47 @@ public static class CryptMapBuilder
         return null;
     }
 
-    /// <summary>Corridor cells are floor with walls on both long sides; their ends stay open.</summary>
+    /// <summary>A door (secret or not) at the start of the passage, in the attached chamber's wall.</summary>
+    private static bool DoorAtAttach(Connection c) =>
+        c.Type == ConnectionType.Secret || (c.Type == ConnectionType.Door && c.DoorAt == DoorEnd.Attach);
+
+    /// <summary>A door (secret or not) at the far end of the passage, in the new chamber's wall.</summary>
+    private static bool DoorAtExit(Connection c) =>
+        c.ExitType == ExitType.Door && !(c.Type == ConnectionType.Door && c.DoorAt == DoorEnd.Attach);
+
+    private static bool SecretAtAttach(Connection c) =>
+        c.Type == ConnectionType.Secret || (c.Type == ConnectionType.Door && c.DoorAt == DoorEnd.Attach && c.SecretDoor);
+
+    /// <summary>
+    /// A secret door is drawn as wall and marked for the page (<see cref="MapRenderModel.SecretDoors"/>).
+    /// <para>Explorers always reach a passage from the chamber it attaches to: each chamber joins the map by one
+    /// passage to a chamber placed before it, so that one is nearer the entrance. The burial alcove that hides a
+    /// secret door (when <see cref="Connection.HidingAlcove"/> is set) is always on that near side: in the passage
+    /// for a door at its far end, in the near chamber for a door in that chamber's wall.</para>
+    /// </summary>
+    /// <summary>False for a round room (a straight niche does not fit its wall) or a cell that is already a burial alcove.</summary>
+    private static bool NeedsNiche(PlacedGeomorph room, GridCell cell) =>
+        !room.Geomorph.Circular
+        && room.Geomorph.CellAt(cell.X - room.OffsetX, cell.Y - room.OffsetY)?.Shape != CellShape.Alcove;
+
+    private static void AddSecretDoor(LineSegment edge, List<Segment> walls, List<LineSegment> secret)
+    {
+        walls.Add(edge);
+        secret.Add(edge);
+    }
+
+    /// <summary>
+    /// Corridor cells are floor with walls on both long sides; their ends stay open. Grid lines run between
+    /// corridor cells and across the open ends where the corridor meets a tile, since neither tile draws them
+    /// on its own perimeter. Where a door sits at an end, the door (or, for a secret door, the wall) is drawn instead.
+    /// </summary>
     private static void AddCorridor(Connection connection, List<FloorShape> floor, List<Segment> walls, List<LineSegment> grid)
     {
+        if (!DoorAtAttach(connection))
+            grid.Add(GeometryBuilder.Edge(connection.AttachCell.X, connection.AttachCell.Y, connection.AttachSide));
+        if (!DoorAtExit(connection))
+            grid.Add(GeometryBuilder.Edge(connection.ExitCell.X, connection.ExitCell.Y, connection.ExitSide));
+
         var cells = connection.Corridor;
         var along = connection.AttachSide;
         for (int i = 0; i < cells.Count; i++)

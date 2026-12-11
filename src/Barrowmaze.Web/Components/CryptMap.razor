@@ -6,32 +6,32 @@
 
 <figure class="crypt-map">
     <svg @ref="svg" xmlns="http://www.w3.org/2000/svg"
-         viewBox="@P(map.Bounds.X) @P(map.Bounds.Y) @P(map.Bounds.Width) @P(map.Bounds.Height)"
-         style="max-width: @SvgPath.Number(map.Bounds.Width * CellSize * 1.4)px"
+         viewBox="@P(_map.Bounds.X) @P(_map.Bounds.Y) @P(_map.Bounds.Width) @P(_map.Bounds.Height)"
+         style="max-width: @SvgPath.Number(_map.Bounds.Width * CellSize * 1.4)px"
          role="img" aria-label="Map of crypt @Crypt.Seed">
         <defs>
-            <clipPath id="@($"{id}-floor")">
-                @foreach (var shape in map.AllFloor)
+            <clipPath id="@($"{_id}-floor")">
+                @foreach (var shape in _map.AllFloor)
                 {
                     @Floor(shape)
                 }
             </clipPath>
-            <pattern id="@($"{id}-water-ankle")" width="@P(1)" height="@P(0.5)" patternUnits="userSpaceOnUse">
+            <pattern id="@($"{_id}-water-ankle")" width="@P(1)" height="@P(0.5)" patternUnits="userSpaceOnUse">
                 <path class="water-line" d="@Wave(0.25)" />
             </pattern>
-            <pattern id="@($"{id}-water-knee")" width="@P(0.5)" height="@P(0.25)" patternUnits="userSpaceOnUse">
+            <pattern id="@($"{_id}-water-knee")" width="@P(0.5)" height="@P(0.25)" patternUnits="userSpaceOnUse">
                 <path class="water-line deep" d="@Wave(0.125, 0.5)" />
             </pattern>
         </defs>
 
         <g class="floor">
-            @foreach (var shape in map.CorridorFloors)
+            @foreach (var shape in _map.CorridorFloors)
             {
                 @Floor(shape)
             }
         </g>
 
-        @foreach (var tile in map.Tiles)
+        @foreach (var tile in _map.Tiles)
         {
             <a href="@($"{AnchorBase}#chamber-{tile.ChamberNumber}")" class="map-tile">
                 <title>@($"{(tile.ChamberNumber == 1 ? "Crypt Entrance 1" : $"Chamber {tile.ChamberNumber}")} ({tile.Name})")</title>
@@ -46,19 +46,19 @@
 
         @if (Water is { } water)
         {
-            <rect class="water" clip-path="@($"url(#{id}-floor)")" fill="@($"url(#{id}-water-{water})")"
-                  x="@P(map.Bounds.X)" y="@P(map.Bounds.Y)" width="@P(map.Bounds.Width)" height="@P(map.Bounds.Height)" />
+            <rect class="water" clip-path="@($"url(#{_id}-floor)")" fill="@($"url(#{_id}-water-{water})")"
+                  x="@P(_map.Bounds.X)" y="@P(_map.Bounds.Y)" width="@P(_map.Bounds.Width)" height="@P(_map.Bounds.Height)" />
         }
 
-        <path class="grid fine" clip-path="@($"url(#{id}-floor)")" d="@SvgPath.Segments(map.HalfGridLines, CellSize)" />
-        <path class="grid" clip-path="@($"url(#{id}-floor)")" d="@SvgPath.Segments(map.GridLines, CellSize)" />
+        <path class="grid" clip-path="@($"url(#{_id}-floor)")" d="@SvgPath.Segments(_map.HalfGridLines, CellSize)" />
+        <path class="grid" clip-path="@($"url(#{_id}-floor)")" d="@SvgPath.Segments(_map.GridLines, CellSize)" />
 
-        @foreach (var niche in map.Alcoves)
+        @foreach (var niche in _map.Alcoves)
         {
             <rect class="alcove" x="@P(niche.X)" y="@P(niche.Y)" width="@P(niche.Width)" height="@P(niche.Height)" />
         }
 
-        @foreach (var arm in map.CollapsedArms)
+        @foreach (var arm in _map.CollapsedArms)
         {
             <g class="rubble">
                 <title>Collapsed passage</title>
@@ -69,25 +69,26 @@
             </g>
         }
 
-        <path class="wall" d="@SvgPath.Segments(map.Walls, CellSize)" />
+        <path class="wall" d="@SvgPath.Segments(_map.Walls, CellSize)" />
 
-        @foreach (var exit in map.Exits)
+        @foreach (var exit in _map.Exits)
         {
             <ExitMarker Exit="exit" CellSize="CellSize" />
         }
 
-        @foreach (var edge in map.SecretDoors)
+        @foreach (var edge in _map.SecretDoors)
         {
             var mid = new Point((edge.From.X + edge.To.X) / 2, (edge.From.Y + edge.To.Y) / 2);
-            <g class="secret-door">
+            @* Shown on the page only: the wall under it is drawn with the other walls, so the export shows a plain wall. *@
+            <g class="secret-door" data-export="omit">
                 <rect x="@P(mid.X - 0.2)" y="@P(mid.Y - 0.2)" width="@P(0.4)" height="@P(0.4)" />
-                <text x="@P(mid.X)" y="@P(mid.Y)" font-size="@P(0.38)" data-export="omit">S</text>
+                <text x="@P(mid.X)" y="@P(mid.Y)" font-size="@P(0.38)">S</text>
             </g>
         }
 
-        @foreach (var tile in map.Tiles)
+        @foreach (var tile in _map.Tiles)
         {
-            @* Room numbers (like the secret-door "S") are for this page only; the exported image leaves them out (see exportMapWebp in app.js). *@
+            @* Room numbers (like the secret-door markers) are for this page only; the exported image leaves them out (see exportMapWebp in app.js). *@
             <g class="map-label" data-export="omit">
                 <circle cx="@P(tile.LabelAt.X)" cy="@P(tile.LabelAt.Y)" r="@P(0.36)" />
                 <text x="@P(tile.LabelAt.X)" y="@P(tile.LabelAt.Y)" font-size="@P(0.44)">@tile.ChamberNumber</text>
@@ -105,11 +106,11 @@
         {
             <span class="legend-water deep">≈ water, knee deep</span>
         }
-        @if (map.CollapsedArms.Count > 0)
+        @if (_map.CollapsedArms.Count > 0)
         {
             <span class="legend-rubble">rubble = collapsed passage</span>
         }
-        @if (map.SecretDoors.Count > 0)
+        @if (_map.SecretDoors.Count > 0)
         {
             <span>S = secret door</span>
         }
@@ -138,7 +139,7 @@
     {
         get
         {
-            var (w, h) = MapExport.PixelSize(map.Bounds);
+            var (w, h) = MapExport.PixelSize(_map.Bounds);
             return $"Download the map as a WebP image, {w} × {h} px (100 px per 5 ft square)";
         }
     }
@@ -150,17 +151,17 @@
         StateHasChanged();
         await Task.Yield(); // let "Exporting…" show before the browser gets busy
 
-        var (w, h) = MapExport.PixelSize(map.Bounds);
+        var (w, h) = MapExport.PixelSize(_map.Bounds);
         var name = MapExport.FileName(Crypt.Seed, Crypt.Level, Crypt.Chambers.Count);
         try { exportError = await JS.InvokeAsync<string?>("barrowmaze.exportMapWebp", svg, w, h, name); }
         catch (JSException ex) { exportError = "Export failed: " + ex.Message; }
         finally { exporting = false; }
     }
 
-    private readonly string id = "map-" + Guid.NewGuid().ToString("N")[..8];
-    private MapRenderModel map = default!;
+    private readonly string _id = "map-" + Guid.NewGuid().ToString("N")[..8];
+    private MapRenderModel _map = default!;
 
-    protected override void OnParametersSet() => map = CryptMapBuilder.Build(Crypt);
+    protected override void OnParametersSet() => _map = CryptMapBuilder.Build(Crypt);
 
     /// <summary>"ankle" or "knee" when the crypt is flooded (step 2), otherwise null.</summary>
     private string? Water =>

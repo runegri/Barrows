@@ -68,6 +68,11 @@
                     <dt>Trap</dt>
                     <dd>@(chamber.Trap ?? "–")</dd>
                 }
+                @if (SecretDoorsOf(chamber) is { Count: > 0 } secretDoors)
+                {
+                    <dt>@(secretDoors.Count == 1 ? "Secret door" : "Secret doors")</dt>
+                    <dd>@string.Join(", ", secretDoors.Select(n => $"to {Crypt.Chambers.First(c => c.Number == n).Name}"))</dd>
+                }
             </dl>
         </section>
     }
@@ -92,4 +97,6 @@
 
     /// <summary>The crypt's own page link (with seed and settings), for the map's chamber anchors.</summary>
     [Parameter] public string? PageUrl { get; set; }
+
+    private List<int> SecretDoorsOf(Chamber chamber) => Crypt.Layout?.SecretDoorsOf(chamber.Number).ToList() ?? [];
 }

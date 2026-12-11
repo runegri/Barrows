@@ -20,5 +20,9 @@ public sealed class LayoutStep : IGenerationStep
 
         // Burial alcove or rubble in unused arm ends: its own stream, so it never moves a tile or changes a pick.
         crypt.Layout.FurnishArmEnds(context.Rng.Fork("arm-ends"));
+
+        // Which end of each passage its door is at, which doors are secret and which secret doors an alcove hides:
+        // own streams too.
+        crypt.Layout.FurnishDoors(context.Rng.Fork("door-placement"), context.Rng.Fork("secret-doors"), context.Rng.Fork("hiding-alcoves"));
     }
 }

@@ -39,7 +39,7 @@ window.barrowmaze.exportMapWebp = async function (svg, width, height, fileName) 
     const cs = getComputedStyle(src[i]);
     dst[i].setAttribute("style", props.map(p => `${p}:${cs.getPropertyValue(p)}`).join(";"));
   }
-  // Tooltips are not part of the picture, and neither are room numbers and the secret-door "S" (marked data-export="omit"),
+  // Tooltips are not part of the picture, and neither are room numbers and secret-door markers (marked data-export="omit"),
   // so the image can go straight onto a virtual tabletop.
   clone.querySelectorAll('title, [data-export="omit"]').forEach(el => el.remove());
   clone.setAttribute("width", width);

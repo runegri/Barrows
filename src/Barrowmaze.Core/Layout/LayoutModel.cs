@@ -41,6 +41,16 @@ public enum ConnectionType
     Secret,
 }
 
+/// <summary>Which end of a <see cref="ConnectionType.Door"/> passage the door sits at.</summary>
+public enum DoorEnd
+{
+    /// <summary>In the new chamber's own wall, at the far end of the passage (the chamber's door as drawn on its geomorph).</summary>
+    Exit,
+
+    /// <summary>At the start of the passage, in the wall of the chamber it attaches to; the passage then belongs to the new chamber.</summary>
+    Attach,
+}
+
 /// <summary>
 /// How a chamber joins the map. The corridor runs from the attached chamber's wall (AttachCell, AttachSide)
 /// to the new chamber's exit (ExitCell, ExitSide). Corridor[0] is next to AttachCell; the last corridor
@@ -55,7 +65,24 @@ public sealed record Connection(
     GridCell ExitCell,
     Direction ExitSide,
     ExitType ExitType,
-    ConnectionType Type);
+    ConnectionType Type)
+{
+    /// <summary>For a <see cref="ConnectionType.Door"/> passage: which end the door is at. Set by <see cref="CryptLayout.FurnishDoors"/>.</summary>
+    public DoorEnd DoorAt { get; init; } = DoorEnd.Exit;
+
+    /// <summary>For a <see cref="ConnectionType.Door"/> passage: the door is a secret door. Set by <see cref="CryptLayout.FurnishDoors"/>.</summary>
+    public bool SecretDoor { get; init; }
+
+    /// <summary>
+    /// For a secret door: a burial alcove hides it on the side explorers come from. Otherwise a door at the far end
+    /// leaves a plain dead-end passage, and one at the start of the passage a plain wall.
+    /// Set by <see cref="CryptLayout.FurnishDoors"/>.
+    /// </summary>
+    public bool HidingAlcove { get; init; }
+
+    /// <summary>True when a secret door leads through this connection: a rolled one, or the fallback secret corridor.</summary>
+    public bool HasSecretDoor => Type == ConnectionType.Secret || (Type == ConnectionType.Door && SecretDoor);
+}
 
 public enum OccupantKind { Floor, Marker, Corridor }
 
@@ -84,7 +111,7 @@ public sealed class CryptLayout
     }
 
     public IReadOnlyList<PlacedGeomorph> Placements { get; }
-    public IReadOnlyList<Connection> Connections { get; }
+    public IReadOnlyList<Connection> Connections { get; private set; }
 
     /// <summary>Every used cell: tile floors, exit markers (like the entrance stairs) and corridors.</summary>
     public IReadOnlyDictionary<GridCell, Occupant> Occupancy { get; }
@@ -105,6 +132,46 @@ public sealed class CryptLayout
         ArmEnds = UnusedArmTips()
             .Select(t => t with { Kind = rng.Chance(AlcoveChance) ? ArmEndKind.BurialAlcove : ArmEndKind.Collapsed })
             .ToList();
+
+    /// <summary>Chance that a door is placed at the start of its passage instead of in the new chamber's wall.</summary>
+    public const double DoorAtPassageStartChance = 0.5;
+
+    /// <summary>Chance that a door is a secret door.</summary>
+    public const double SecretDoorChance = 0.1;
+
+    /// <summary>Chance that a secret door has a burial alcove in front of it.</summary>
+    public const double SecretDoorAlcoveChance = 0.5;
+
+    /// <summary>
+    /// Rolls, for every door passage in placement order, which end its door sits at (from <paramref name="placementRng"/>)
+    /// whether it is secret (from <paramref name="secretRng"/>) and, for a secret door, whether a burial alcove hides it
+    /// (from <paramref name="alcoveRng"/>). Separate streams, so changing one chance never changes the other rolls.
+    /// <para>Round rooms keep their doors where the geomorph has them: a passage touching a round room never has
+    /// its door moved (a round wall cannot be drawn open), and a door in a round wall is never secret (too obvious).
+    /// Both rolls are still made for those passages, so they do not shift the rolls of the other doors.</para>
+    /// </summary>
+    public void FurnishDoors(IRng placementRng, IRng secretRng, IRng alcoveRng) =>
+        Connections = Connections
+            .Select(c =>
+            {
+                if (c.Type == ConnectionType.Secret) return c with { HidingAlcove = alcoveRng.Chance(SecretDoorAlcoveChance) };
+                if (c.Type != ConnectionType.Door) return c;
+                bool moveRoll = placementRng.Chance(DoorAtPassageStartChance);
+                bool secretRoll = secretRng.Chance(SecretDoorChance);
+
+                bool newRoomRound = Placement(c.FromChamber).Geomorph.Circular;
+                bool attachedRoomRound = Placement(c.ToChamber).Geomorph.Circular;
+                var doorAt = moveRoll && !newRoomRound && !attachedRoomRound ? DoorEnd.Attach : DoorEnd.Exit;
+                bool doorInRoundWall = doorAt == DoorEnd.Exit ? newRoomRound : attachedRoomRound;
+                bool secret = secretRoll && !doorInRoundWall;
+                return c with { DoorAt = doorAt, SecretDoor = secret, HidingAlcove = secret && alcoveRng.Chance(SecretDoorAlcoveChance) };
+            })
+            .ToList();
+
+    /// <summary>The chambers that <paramref name="chamberNumber"/> is joined to by a secret door, in connection order.</summary>
+    public IEnumerable<int> SecretDoorsOf(int chamberNumber) =>
+        Connections.Where(c => c.HasSecretDoor && (c.FromChamber == chamberNumber || c.ToChamber == chamberNumber))
+            .Select(c => c.FromChamber == chamberNumber ? c.ToChamber : c.FromChamber);
 
     private IEnumerable<ArmEnd> UnusedArmTips()
     {
