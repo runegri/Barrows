@@ -81,13 +81,14 @@
             var mid = new Point((edge.From.X + edge.To.X) / 2, (edge.From.Y + edge.To.Y) / 2);
             <g class="secret-door">
                 <rect x="@P(mid.X - 0.2)" y="@P(mid.Y - 0.2)" width="@P(0.4)" height="@P(0.4)" />
-                <text x="@P(mid.X)" y="@P(mid.Y)" font-size="@P(0.38)">S</text>
+                <text x="@P(mid.X)" y="@P(mid.Y)" font-size="@P(0.38)" data-export="omit">S</text>
             </g>
         }
 
         @foreach (var tile in map.Tiles)
         {
-            <g class="map-label">
+            @* Room numbers (like the secret-door "S") are for this page only; the exported image leaves them out (see exportMapWebp in app.js). *@
+            <g class="map-label" data-export="omit">
                 <circle cx="@P(tile.LabelAt.X)" cy="@P(tile.LabelAt.Y)" r="@P(0.36)" />
                 <text x="@P(tile.LabelAt.X)" y="@P(tile.LabelAt.Y)" font-size="@P(0.44)">@tile.ChamberNumber</text>
             </g>
