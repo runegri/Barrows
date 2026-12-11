@@ -1,0 +1,191 @@
+@using Barrowmaze.Core.Layout
+@using Barrowmaze.Rendering
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+@* The whole crypt as one inline svg. Hover a chamber to highlight it; click to jump to its worksheet section. *@
+
+<figure class="crypt-map">
+    <svg @ref="svg" xmlns="http://www.w3.org/2000/svg"
+         viewBox="@P(map.Bounds.X) @P(map.Bounds.Y) @P(map.Bounds.Width) @P(map.Bounds.Height)"
+         style="max-width: @SvgPath.Number(map.Bounds.Width * CellSize * 1.4)px"
+         role="img" aria-label="Map of crypt @Crypt.Seed">
+        <defs>
+            <clipPath id="@($"{id}-floor")">
+                @foreach (var shape in map.AllFloor)
+                {
+                    @Floor(shape)
+                }
+            </clipPath>
+            <pattern id="@($"{id}-water-ankle")" width="@P(1)" height="@P(0.5)" patternUnits="userSpaceOnUse">
+                <path class="water-line" d="@Wave(0.25)" />
+            </pattern>
+            <pattern id="@($"{id}-water-knee")" width="@P(0.5)" height="@P(0.25)" patternUnits="userSpaceOnUse">
+                <path class="water-line deep" d="@Wave(0.125, 0.5)" />
+            </pattern>
+        </defs>
+
+        <g class="floor">
+            @foreach (var shape in map.CorridorFloors)
+            {
+                @Floor(shape)
+            }
+        </g>
+
+        @foreach (var tile in map.Tiles)
+        {
+            <a href="@($"{AnchorBase}#chamber-{tile.ChamberNumber}")" class="map-tile">
+                <title>@($"{(tile.ChamberNumber == 1 ? "Crypt Entrance 1" : $"Chamber {tile.ChamberNumber}")} ({tile.Name})")</title>
+                <g class="tile-floor">
+                    @foreach (var shape in tile.Floor)
+                    {
+                        @Floor(shape)
+                    }
+                </g>
+            </a>
+        }
+
+        @if (Water is { } water)
+        {
+            <rect class="water" clip-path="@($"url(#{id}-floor)")" fill="@($"url(#{id}-water-{water})")"
+                  x="@P(map.Bounds.X)" y="@P(map.Bounds.Y)" width="@P(map.Bounds.Width)" height="@P(map.Bounds.Height)" />
+        }
+
+        <path class="grid fine" clip-path="@($"url(#{id}-floor)")" d="@SvgPath.Segments(map.HalfGridLines, CellSize)" />
+        <path class="grid" clip-path="@($"url(#{id}-floor)")" d="@SvgPath.Segments(map.GridLines, CellSize)" />
+
+        @foreach (var niche in map.Alcoves)
+        {
+            <rect class="alcove" x="@P(niche.X)" y="@P(niche.Y)" width="@P(niche.Width)" height="@P(niche.Height)" />
+        }
+
+        @foreach (var arm in map.CollapsedArms)
+        {
+            <g class="rubble">
+                <title>Collapsed passage</title>
+                @foreach (var stone in arm.Stones)
+                {
+                    <path d="@Polygon(stone)" />
+                }
+            </g>
+        }
+
+        <path class="wall" d="@SvgPath.Segments(map.Walls, CellSize)" />
+
+        @foreach (var exit in map.Exits)
+        {
+            <ExitMarker Exit="exit" CellSize="CellSize" />
+        }
+
+        @foreach (var edge in map.SecretDoors)
+        {
+            var mid = new Point((edge.From.X + edge.To.X) / 2, (edge.From.Y + edge.To.Y) / 2);
+            <g class="secret-door">
+                <rect x="@P(mid.X - 0.2)" y="@P(mid.Y - 0.2)" width="@P(0.4)" height="@P(0.4)" />
+                <text x="@P(mid.X)" y="@P(mid.Y)" font-size="@P(0.38)">S</text>
+            </g>
+        }
+
+        @foreach (var tile in map.Tiles)
+        {
+            <g class="map-label">
+                <circle cx="@P(tile.LabelAt.X)" cy="@P(tile.LabelAt.Y)" r="@P(0.36)" />
+                <text x="@P(tile.LabelAt.X)" y="@P(tile.LabelAt.Y)" font-size="@P(0.44)">@tile.ChamberNumber</text>
+            </g>
+        }
+    </svg>
+    <figcaption>
+        <button class="export" @onclick="Export" disabled="@exporting" title="@ExportTitle">@(exporting ? "Exporting…" : "Export map")</button>
+        <span>1 square = 5 feet</span>
+        @if (Water is "ankle")
+        {
+            <span class="legend-water">≈ water, ankle deep</span>
+        }
+        else if (Water is "knee")
+        {
+            <span class="legend-water deep">≈ water, knee deep</span>
+        }
+        @if (map.CollapsedArms.Count > 0)
+        {
+            <span class="legend-rubble">rubble = collapsed passage</span>
+        }
+        @if (map.SecretDoors.Count > 0)
+        {
+            <span>S = secret door</span>
+        }
+    </figcaption>
+    @if (exportError is not null)
+    {
+        <p class="error export-error">@exportError</p>
+    }
+</figure>
+
+@code {
+    [Parameter, EditorRequired] public Crypt Crypt { get; set; } = default!;
+    [Parameter] public int CellSize { get; set; } = 24;
+
+    /// <summary>
+    /// Link of the page showing this crypt; chamber anchors are this plus #chamber-N. Given by the page,
+    /// because the address bar may not hold the seed yet when the map first renders.
+    /// </summary>
+    [Parameter] public string? PageUrl { get; set; }
+
+    private ElementReference svg;
+    private bool exporting;
+    private string? exportError;
+
+    private string ExportTitle
+    {
+        get
+        {
+            var (w, h) = MapExport.PixelSize(map.Bounds);
+            return $"Download the map as a WebP image, {w} × {h} px (100 px per 5 ft square)";
+        }
+    }
+
+    private async Task Export()
+    {
+        exporting = true;
+        exportError = null;
+        StateHasChanged();
+        await Task.Yield(); // let "Exporting…" show before the browser gets busy
+
+        var (w, h) = MapExport.PixelSize(map.Bounds);
+        var name = MapExport.FileName(Crypt.Seed, Crypt.Level, Crypt.Chambers.Count);
+        try { exportError = await JS.InvokeAsync<string?>("barrowmaze.exportMapWebp", svg, w, h, name); }
+        catch (JSException ex) { exportError = "Export failed: " + ex.Message; }
+        finally { exporting = false; }
+    }
+
+    private readonly string id = "map-" + Guid.NewGuid().ToString("N")[..8];
+    private MapRenderModel map = default!;
+
+    protected override void OnParametersSet() => map = CryptMapBuilder.Build(Crypt);
+
+    /// <summary>"ankle" or "knee" when the crypt is flooded (step 2), otherwise null.</summary>
+    private string? Water =>
+        Crypt.Condition.Contains("knee", StringComparison.OrdinalIgnoreCase) ? "knee"
+        : Crypt.Condition.Contains("ankle", StringComparison.OrdinalIgnoreCase) ? "ankle"
+        : null;
+
+    private string P(double cells) => SvgPath.Number(cells * CellSize);
+
+    /// <summary>The current URL without fragment, so chamber links keep ?seed=…&amp;level=… (a bare "#…" would resolve against the base href and drop it).</summary>
+    private string AnchorBase => PageUrl ?? Navigation.Uri.Split('#')[0];
+
+    /// <summary>One small wave across a pattern tile, at height y (cells).</summary>
+    private string Wave(double y, double width = 1)
+    {
+        double w = width * CellSize, h = y * CellSize, a = CellSize * 0.06;
+        return $"M{SvgPath.Number(w * 0.1)} {SvgPath.Number(h)} q{SvgPath.Number(w * 0.2)} {SvgPath.Number(-a)} {SvgPath.Number(w * 0.4)} 0 t{SvgPath.Number(w * 0.4)} 0";
+    }
+
+    private string Polygon(IReadOnlyList<Point> points) =>
+        "M" + string.Join(" L", points.Select(p => $"{P(p.X)} {P(p.Y)}")) + " Z";
+
+    private RenderFragment Floor(FloorShape shape) => shape switch
+    {
+        FloorCircle c => @<circle cx="@P(c.Center.X)" cy="@P(c.Center.Y)" r="@P(c.Radius)" />,
+        FloorPath p => @<path d="@SvgPath.Closed(p.Segments, CellSize)" />,
+        _ => @<g></g>,
+    };
+}

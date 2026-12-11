@@ -1,0 +1,148 @@
+@page "/"
+@implements IDisposable
+@inject CryptGenerator Generator
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<PageTitle>Barrow Mound Crypt Generator</PageTitle>
+
+<section class="controls">
+    <label>
+        Seed
+        <input @bind="_seed" @bind:event="oninput" @onkeydown="OnKey" placeholder="leave empty for a new crypt" />
+    </label>
+    <label>
+        Party level
+        <select @bind="_level">
+            <option value="">Random</option>
+            @foreach (var band in Enum.GetValues<PartyTier>())
+            {
+                <option value="@band.Suffix()">@band.Label()</option>
+            }
+        </select>
+    </label>
+    <label>
+        Rooms
+        <select @bind="_rooms">
+            <option value="">Random (2–5)</option>
+            @for (int n = CryptQuery.MinRooms; n <= CryptQuery.MaxRooms; n++)
+            {
+                <option value="@n">@n</option>
+            }
+        </select>
+    </label>
+    <button class="primary" @onclick="Generate">Generate</button>
+    <button @onclick="NewCrypt">New crypt</button>
+    <label class="toggle">
+        <input type="checkbox" @bind="_showLog" /> Show picks
+    </label>
+</section>
+
+@if (_manualLink is not null)
+{
+    <p class="manual-link">Copy this link: <input readonly value="@_manualLink" onfocus="this.select()" /></p>
+}
+
+@if (_error is not null)
+{
+    <p class="error">@_error</p>
+}
+
+@if (_crypt is not null)
+{
+    <Worksheet Crypt="_crypt" ShowLog="_showLog" PageUrl="@(_shown is null ? null : UrlFor(_shown))" />
+}
+
+@code {
+    private string? _seed;
+    private string _level = ""; // band suffix, "" = random
+    private string _rooms = ""; // total rooms, "" = random
+    private Crypt? _crypt;
+    private bool _showLog;
+    private string? _manualLink;
+    private string? _error;
+    private CryptQuery? _shown; // the URL state the current crypt was made from
+
+    protected override void OnInitialized()
+    {
+        Navigation.LocationChanged += OnLocationChanged;
+        LoadFromUrl();
+    }
+
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        // Leaving for another page (e.g. /geomorphs): this page is about to go away, so leave the URL alone.
+        var path = Navigation.ToBaseRelativePath(e.Location).Split('?', '#')[0];
+        if (path.Length > 0) return;
+
+        // Back/forward or a pasted link: regenerate if seed, level or rooms changed (not for #chamber-N jumps).
+        if (CryptQuery.Parse(new Uri(e.Location).Query) == _shown)
+        {
+            return;
+        }
+        LoadFromUrl();
+        StateHasChanged();
+    }
+
+    /// <summary>Generates the crypt the URL names. With no seed in the URL a new one is made and written back.</summary>
+    private void LoadFromUrl()
+    {
+        var query = CryptQuery.Parse(new Uri(Navigation.Uri).Query);
+        if (query.Seed is null)
+        {
+            // Replace, so Back does not return to the seedless URL and make yet another crypt.
+            query = query with { Seed = CryptGenerator.NewSeed() };
+            Navigation.NavigateTo(UrlFor(query), replace: true);
+        }
+
+        _seed = query.Seed;
+        _level = query.Tier?.Suffix() ?? "";
+        _rooms = query.Rooms?.ToString() ?? "";
+        Show(query);
+    }
+
+    private void Show(CryptQuery query)
+    {
+        try
+        {
+            _error = null;
+            _manualLink = null;
+            _crypt = Generator.Generate(query.ToSettings());
+            _shown = query;
+        }
+        catch (Exception ex)
+        {
+            _error = $"Generation failed: {ex.Message}";
+        }
+    }
+
+    private void NewCrypt()
+    {
+        _seed = null;
+        Generate();
+    }
+
+    /// <summary>Puts the chosen seed, level and room count into the URL (a new history entry) and shows that crypt.</summary>
+    private void Generate()
+    {
+        var query = new CryptQuery(string.IsNullOrWhiteSpace(_seed) ? CryptGenerator.NewSeed() : _seed.Trim(), CryptQuery.ParseLevel(_level), CryptQuery.ParseRooms(_rooms));
+        _seed = query.Seed;
+        if (query == _shown)
+        {
+            Show(query); // same crypt: just regenerate
+        }
+        else
+        {
+            Navigation.NavigateTo(UrlFor(query)); // LocationChanged shows it
+        }
+    }
+
+    private string UrlFor(CryptQuery query) => Navigation.BaseUri + query.ToQueryString();
+    
+    private void OnKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") Generate();
+    }
+}

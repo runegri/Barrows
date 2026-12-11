@@ -1,0 +1,34 @@
+@page "/geomorphs"
+@using Barrowmaze.Core.Geomorphs
+@inject ContentRegistry Content
+
+<PageTitle>Geomorphs – Barrow Mound Crypt Generator</PageTitle>
+
+<h2>Geomorphs</h2>
+<p class="lead">Every room shape in the geomorph tables, drawn from its ASCII definition in <code>Barrowmaze.Content/Geomorphs</code>. One small square is 5 feet; the stronger lines mark 10-foot squares, one per character in the ASCII.</p>
+
+<section class="gallery-section">
+    <h3>Crypt entrances <span class="count">Table 1</span></h3>
+    <div class="gallery">
+        @foreach (var geomorph in From(TableIds.EntranceGeomorph))
+        {
+            <GeomorphView Geomorph="geomorph" Label="@geomorph.Name" />
+        }
+    </div>
+</section>
+
+<section class="gallery-section">
+    <h3>Crypt chambers <span class="count">Table 2</span></h3>
+    <div class="gallery">
+        @foreach (var geomorph in From(TableIds.ChamberGeomorph))
+        {
+            <GeomorphView Geomorph="geomorph" Label="@(geomorph.Kind == GeomorphKind.Connector ? $"{geomorph.Name} (passage)" : geomorph.Name)" />
+        }
+    </div>
+</section>
+
+@code {
+    // Read from the registry so geomorphs added by other content packs show up too.
+    private IEnumerable<Geomorph> From(string tableId) =>
+        Content.Get<Geomorph>(tableId).Entries.Where(e => e.Action is null).Select(e => e.Value!);
+}

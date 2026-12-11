@@ -1,0 +1,67 @@
+@using Barrowmaze.Core.Geomorphs
+@using Barrowmaze.Rendering
+@* Draws one exit (stairs, door or open passage) inside an svg element. Shared by GeomorphView and CryptMap. *@
+
+@Draw()
+
+@code {
+    [Parameter, EditorRequired] public RenderExit Exit { get; set; } = default!;
+    [Parameter] public int CellSize { get; set; } = 24;
+
+    private string P(double cells) => SvgPath.Number(cells * CellSize);
+
+    private RenderFragment Draw()
+    {
+        var exit = Exit;
+        var (dx, dy) = exit.Facing.Offset();
+        bool horizontalEdge = dy != 0;
+        var mid = new Point((exit.EdgeFrom.X + exit.EdgeTo.X) / 2, (exit.EdgeFrom.Y + exit.EdgeTo.Y) / 2);
+
+        switch (exit.Type)
+        {
+            case ExitType.Door:
+            {
+                // Wall across the opening with a door leaf on it.
+                double along = 0.6, thick = 0.22;
+                double w = horizontalEdge ? along : thick, h = horizontalEdge ? thick : along;
+                return @<g class="exit-door">
+                    <line class="wall" x1="@P(exit.EdgeFrom.X)" y1="@P(exit.EdgeFrom.Y)" x2="@P(exit.EdgeTo.X)" y2="@P(exit.EdgeTo.Y)" />
+                    <rect x="@P(mid.X - w / 2)" y="@P(mid.Y - h / 2)" width="@P(w)" height="@P(h)" />
+                </g>;
+            }
+            case ExitType.Stairs:
+            {
+                // Step lines across the stair cell, parallel to the room edge, plus the stair's side walls.
+                var lines = new List<Segment>();
+                for (int i = 1; i <= 4; i++)
+                {
+                    double t = i / 5.0;
+                    var a = new Point(exit.EdgeFrom.X + dx * t, exit.EdgeFrom.Y + dy * t);
+                    var b = new Point(exit.EdgeTo.X + dx * t, exit.EdgeTo.Y + dy * t);
+                    lines.Add(new LineSegment(a, b));
+                }
+                var sides = new Segment[]
+                {
+                    new LineSegment(exit.EdgeFrom, new Point(exit.EdgeFrom.X + dx, exit.EdgeFrom.Y + dy)),
+                    new LineSegment(exit.EdgeTo, new Point(exit.EdgeTo.X + dx, exit.EdgeTo.Y + dy)),
+                };
+                return @<g class="exit-stairs">
+                    <path class="steps" d="@SvgPath.Segments(lines, CellSize)" />
+                    <path class="wall" d="@SvgPath.Segments(sides, CellSize)" />
+                </g>;
+            }
+            default:
+            {
+                // An open passage: side walls running out of the room, fading out.
+                var sides = new Segment[]
+                {
+                    new LineSegment(exit.EdgeFrom, new Point(exit.EdgeFrom.X + dx, exit.EdgeFrom.Y + dy)),
+                    new LineSegment(exit.EdgeTo, new Point(exit.EdgeTo.X + dx, exit.EdgeTo.Y + dy)),
+                };
+                return @<g class="exit-open">
+                    <path class="wall" d="@SvgPath.Segments(sides, CellSize)" />
+                </g>;
+            }
+        }
+    }
+}

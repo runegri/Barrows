@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Barrowmaze.Content/Barrowmaze.Content.csproj" />
+    <Project Path="src/Barrowmaze.Core/Barrowmaze.Core.csproj" />
+    <Project Path="src/Barrowmaze.Rendering/Barrowmaze.Rendering.csproj" />
+    <Project Path="src/Barrowmaze.Web/Barrowmaze.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Barrowmaze.Content.Tests/Barrowmaze.Content.Tests.csproj" />
+    <Project Path="tests/Barrowmaze.Core.Tests/Barrowmaze.Core.Tests.csproj" />
+    <Project Path="tests/Barrowmaze.Rendering.Tests/Barrowmaze.Rendering.Tests.csproj" />
+  </Folder>
+</Solution>

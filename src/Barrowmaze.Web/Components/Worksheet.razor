@@ -1,0 +1,95 @@
+<article class="worksheet">
+    <h2>Crypt @Crypt.Seed</h2>
+
+    <dl class="summary">
+        <dt>Party level</dt><dd>@Crypt.Level.Label()</dd>
+        <dt>Crypt condition</dt><dd>@Crypt.Condition</dd>
+        <dt>Door type</dt>
+        <dd>
+            @Crypt.Door
+            @if (Crypt.Door.Type?.Note is { } note)
+            {
+                <span class="note">@note</span>
+            }
+        </dd>
+        @if (Crypt.Plundered)
+        {
+            <dt>Plundered</dt>
+            <dd>Tomb-robbers have broken in. Occupants: @Crypt.PlunderedOccupants</dd>
+        }
+    </dl>
+
+    @if (Crypt.Layout is not null)
+    {
+        <CryptMap Crypt="Crypt" PageUrl="@PageUrl" />
+    }
+
+    @foreach (var chamber in Crypt.Chambers)
+    {
+        <section class="chamber" id="chamber-@chamber.Number">
+            <header class="chamber-head">
+                <GeomorphView Geomorph="chamber.Geomorph" CellSize="12" ShowGrid="false" />
+                <h3>@chamber.Name</h3>
+            </header>
+            @if (chamber.Plundered)
+            {
+                <p class="plundered">Entered, searched and plundered.</p>
+            }
+            <dl>
+                @if (chamber.Feature != null)
+                {
+                    <dt>@(chamber.IsEntrance ? "Entrance features" : "Unique features")</dt>
+                    <dd>@(chamber.Feature?.Text ?? "–")</dd>
+                }
+                @if (chamber.Contents != null)
+                {
+                    <dt>Contents</dt>
+                    <dd>@(chamber.Contents?.Text ?? "–")</dd>
+                }
+                @if (chamber.Monster != null)
+                {
+                    <dt>Monster</dt>
+                    <dd>@(chamber.Monster?.ToString() ?? "–")</dd>
+                }
+                @if (chamber.GraveGoods.Count > 0)
+                {
+                    <dt>Treasure</dt>
+                    <dd>
+                        <ul>
+                            @foreach (var goods in chamber.GraveGoods)
+                            {
+                                <li>@goods</li>
+                            }
+                        </ul>
+                    </dd>
+                }
+                @if (chamber.Trap != null)
+                {
+                    <dt>Trap</dt>
+                    <dd>@(chamber.Trap ?? "–")</dd>
+                }
+            </dl>
+        </section>
+    }
+
+    @if (ShowLog)
+    {
+        <section class="log">
+            <h3>Picks</h3>
+            <ol>
+                @foreach (var record in Crypt.Log.Records)
+                {
+                    <li><code>@record.TableId</code> @record.Result</li>
+                }
+            </ol>
+        </section>
+    }
+</article>
+
+@code {
+    [Parameter, EditorRequired] public Crypt Crypt { get; set; } = default!;
+    [Parameter] public bool ShowLog { get; set; }
+
+    /// <summary>The crypt's own page link (with seed and settings), for the map's chamber anchors.</summary>
+    [Parameter] public string? PageUrl { get; set; }
+}

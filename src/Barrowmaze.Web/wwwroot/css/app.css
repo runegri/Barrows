@@ -1,0 +1,134 @@
+:root {
+    --ink: #1d1b18;
+    --muted: #6b655c;
+    --paper: #fbf8f2;
+    --line: #d9d2c4;
+    --accent: #6b3f1d;
+    font-family: Georgia, "Times New Roman", serif;
+    color: var(--ink);
+    background: var(--paper);
+}
+
+body { margin: 0; }
+
+.app-header { padding: 1rem 1.5rem; border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem 2rem; }
+.app-header h1 { margin: 0; font-size: 1.4rem; }
+.app-nav { display: flex; gap: 1.25rem; }
+.app-nav a { color: var(--muted); text-decoration: none; border-bottom: 2px solid transparent; padding-bottom: .1rem; }
+.app-nav a:hover { color: var(--ink); }
+.app-nav a.active { color: var(--accent); border-bottom-color: var(--accent); }
+.app-main { padding: 1.5rem; max-width: 60rem; }
+
+.controls { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; margin-bottom: 1.5rem; }
+.controls label { display: flex; flex-direction: column; font-size: .85rem; color: var(--muted); }
+.controls label.toggle { flex-direction: row; gap: .35rem; align-items: center; }
+.controls input:not([type=checkbox]) { font: inherit; padding: .4rem .5rem; min-width: 16rem; border: 1px solid var(--line); background: white; }
+button { font: inherit; padding: .45rem .9rem; border: 1px solid var(--accent); background: white; color: var(--accent); cursor: pointer; }
+button.primary { background: var(--accent); color: white; }
+
+.error { color: #a12; }
+.manual-link { font-size: .9rem; color: var(--muted); }
+.manual-link input { font: inherit; width: min(100%, 36rem); padding: .3rem .4rem; border: 1px solid var(--line); background: white; }
+
+.worksheet h2 { margin-top: 0; }
+.worksheet dl { display: grid; grid-template-columns: 11rem 1fr; gap: .3rem 1rem; margin: 0; }
+.worksheet dt { color: var(--muted); }
+.worksheet dd { margin: 0; }
+.worksheet dd ul { margin: 0; padding-left: 1.1rem; }
+.summary { margin-bottom: 1.25rem !important; }
+.note { display: block; font-size: .85rem; color: var(--muted); }
+
+.chamber { border-top: 1px solid var(--line); padding: .9rem 0; break-inside: avoid; }
+.chamber-head { display: flex; align-items: center; gap: .75rem; margin-bottom: .5rem; }
+.chamber-head .geomorph-view { min-width: 5.5rem; }
+.chamber h3 { margin: 0; font-size: 1.1rem; }
+.geomorph { font-weight: normal; font-size: .85rem; color: var(--muted); margin-left: .5rem; }
+.plundered { margin: 0 0 .5rem; color: var(--accent); font-style: italic; }
+.notes { min-height: 1.2rem; border-bottom: 1px dotted var(--line); }
+
+.log { border-top: 1px solid var(--line); padding-top: .9rem; font-size: .85rem; }
+.log code { color: var(--muted); margin-right: .4rem; }
+
+/* Geomorph drawings (GeomorphView). Kept to strokes and pale fills so they print well. */
+.geomorph-view { margin: 0; display: inline-flex; flex-direction: column; align-items: center; gap: .35rem; }
+.geomorph-view svg { display: block; overflow: visible; }
+.geomorph-view figcaption { font-size: .85rem; color: var(--muted); }
+.geomorph-view .floor { fill: #f3ede0; }
+.geomorph-view .stairs-floor, .geomorph-view .passage-floor { fill: #f3ede0; }
+.geomorph-view .grid { fill: none; stroke: #c4b99f; stroke-width: .8; }
+.geomorph-view .grid.fine { stroke: #ddd4c2; stroke-width: .5; }
+.geomorph-view .wall { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: square; stroke-linejoin: miter; }
+.geomorph-view .alcove { fill: #e4dac5; stroke: var(--ink); stroke-width: 1; }
+.geomorph-view .exit-door rect { fill: white; stroke: var(--ink); stroke-width: 1.5; }
+.geomorph-view .exit-stairs .steps { fill: none; stroke: var(--ink); stroke-width: 1; }
+.geomorph-view .exit-open .wall { stroke-dasharray: 3 2; }
+
+/* Whole-crypt map (CryptMap). */
+.crypt-map { margin: 0 0 1.5rem; }
+.crypt-map svg { display: block; width: 100%; height: auto; margin: 0 auto; }
+.crypt-map .floor, .crypt-map .tile-floor { fill: #f3ede0; }
+.crypt-map .map-tile { cursor: pointer; }
+.crypt-map .map-tile:hover .tile-floor, .crypt-map .map-tile:focus .tile-floor { fill: #ead7ad; }
+.crypt-map .water { pointer-events: none; }
+.crypt-map .water-line { fill: none; stroke: #7d9bb3; stroke-width: 1; stroke-linecap: round; }
+.crypt-map .water-line.deep { stroke: #4f7896; stroke-width: 1.3; }
+.crypt-map .grid { fill: none; stroke: #c4b99f; stroke-width: .8; pointer-events: none; }
+.crypt-map .grid.fine { stroke: #ddd4c2; stroke-width: .5; }
+.crypt-map .wall { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: square; stroke-linejoin: miter; pointer-events: none; }
+.crypt-map .alcove { fill: #e4dac5; stroke: var(--ink); stroke-width: 1; pointer-events: none; }
+.crypt-map .exit-door rect { fill: white; stroke: var(--ink); stroke-width: 1.5; }
+.crypt-map .exit-stairs .steps { fill: none; stroke: var(--ink); stroke-width: 1; }
+.crypt-map .exit-open .wall { stroke-dasharray: 3 2; }
+.crypt-map .stairs-floor, .crypt-map .passage-floor { fill: #f3ede0; }
+.crypt-map .secret-door rect { fill: white; stroke: none; }
+.crypt-map .secret-door text { font-family: Georgia, serif; font-weight: bold; fill: var(--accent); text-anchor: middle; dominant-baseline: central; }
+.crypt-map .rubble path { fill: #b9ad97; stroke: var(--ink); stroke-width: .8; stroke-linejoin: round; }
+.crypt-map .rubble { pointer-events: none; }
+.crypt-map .legend-rubble { color: #8a7f6c; }
+.crypt-map .map-label { pointer-events: none; }
+.crypt-map .map-label circle { fill: var(--accent); }
+.crypt-map .map-label text { fill: white; font-family: Georgia, serif; font-weight: bold; text-anchor: middle; dominant-baseline: central; }
+.crypt-map figcaption { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .4rem 1.5rem; font-size: .85rem; color: var(--muted); margin-top: .4rem; }
+.crypt-map .export-error { text-align: center; font-size: .9rem; }
+.crypt-map .legend-water { color: #4f7896; }
+.chamber { scroll-margin-top: 1rem; }
+
+.lead { color: var(--muted); margin-top: -.5rem; }
+.gallery-section { margin-bottom: 2rem; }
+.gallery-section h3 { border-bottom: 1px solid var(--line); padding-bottom: .3rem; }
+.gallery-section .count { font-weight: normal; font-size: .85rem; color: var(--muted); margin-left: .5rem; }
+.gallery { display: flex; flex-wrap: wrap; gap: 1.5rem 2rem; align-items: flex-end; }
+
+@media print {
+    .controls, .app-header, .log { display: none; }
+    .geomorph-view .floor, .geomorph-view .stairs-floor, .geomorph-view .passage-floor { fill: white; }
+    .crypt-map .floor, .crypt-map .tile-floor, .crypt-map .stairs-floor, .crypt-map .passage-floor { fill: white; }
+    .crypt-map svg { max-height: 120mm; width: auto; max-width: 100%; }
+    @page { size: A4; margin: 12mm; }
+    .app-main { padding: 0; }
+}
+
+/* Blazor host page: error bar (hidden until Blazor shows it) and loading indicator. */
+#blazor-error-ui {
+    background: lightyellow;
+    bottom: 0;
+    box-shadow: 0 -1px 2px rgba(0, 0, 0, 0.2);
+    box-sizing: border-box;
+    display: none;
+    left: 0;
+    padding: 0.6rem 1.25rem 0.7rem 1.25rem;
+    position: fixed;
+    width: 100%;
+    z-index: 1000;
+}
+#blazor-error-ui .dismiss { cursor: pointer; position: absolute; right: 0.75rem; top: 0.5rem; }
+
+.loading-progress { position: absolute; display: block; width: 8rem; height: 8rem; inset: 20vh 0 auto 0; margin: 0 auto; }
+.loading-progress circle { fill: none; stroke: var(--line); stroke-width: 0.6rem; transform-origin: 50% 50%; transform: rotate(-90deg); }
+.loading-progress circle:last-child {
+    stroke: var(--accent);
+    stroke-dasharray: calc(3.141 * var(--blazor-load-percentage, 0%) * 0.8), 500%;
+    transition: stroke-dasharray 0.05s ease-in-out;
+}
+.loading-progress-text { position: absolute; text-align: center; font-weight: bold; inset: calc(20vh + 3.25rem) 0 auto 0.2rem; }
+.loading-progress-text:after { content: var(--blazor-load-percentage-text, "Loading"); }

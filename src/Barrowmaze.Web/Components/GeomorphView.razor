@@ -1,0 +1,85 @@
+@using Barrowmaze.Core.Geomorphs
+@using Barrowmaze.Rendering
+@* Draws a geomorph as inline SVG from the geometry built by Barrowmaze.Rendering. *@
+
+<figure class="geomorph-view">
+    <svg xmlns="http://www.w3.org/2000/svg"
+         width="@N(width)" height="@N(height)"
+         viewBox="@N(-Pad) @N(-Pad) @N(width) @N(height)"
+         role="img" aria-label="@(Label ?? Geomorph.Name)">
+        <defs>
+            <clipPath id="@clipId">
+                @foreach (var shape in model.FloorShapes)
+                {
+                    @Floor(shape)
+                }
+            </clipPath>
+        </defs>
+
+        <g class="floor">
+            @foreach (var shape in model.FloorShapes)
+            {
+                @Floor(shape)
+            }
+            @foreach (var exit in model.Exits.Where(e => e.Type != ExitType.Door))
+            {
+                <rect x="@P(exit.CellX)" y="@P(exit.CellY)" width="@P(1)" height="@P(1)" class="@(exit.Type == ExitType.Stairs ? "stairs-floor" : "passage-floor")" />
+            }
+        </g>
+
+        @if (ShowGrid && model.GridLines.Count > 0)
+        {
+            <path class="grid fine" clip-path="url(#@clipId)" d="@SvgPath.Segments(model.HalfGridLines, CellSize)" />
+            <path class="grid" clip-path="url(#@clipId)" d="@SvgPath.Segments(model.GridLines, CellSize)" />
+        }
+
+        @foreach (var niche in model.Alcoves)
+        {
+            <rect class="alcove" x="@P(niche.X)" y="@P(niche.Y)" width="@P(niche.Width)" height="@P(niche.Height)" />
+        }
+
+        <path class="wall" d="@SvgPath.Segments(model.Walls, CellSize)" />
+
+        @foreach (var exit in model.Exits)
+        {
+            <ExitMarker Exit="exit" CellSize="CellSize" />
+        }
+    </svg>
+    @if (Label is not null)
+    {
+        <figcaption>@Label</figcaption>
+    }
+</figure>
+
+@code {
+    [Parameter, EditorRequired] public Geomorph Geomorph { get; set; } = default!;
+    [Parameter] public int CellSize { get; set; } = 24;
+    [Parameter] public bool ShowGrid { get; set; } = true;
+    [Parameter] public string? Label { get; set; }
+
+    /// <summary>Clockwise rotation in degrees: 0, 90, 180 or 270.</summary>
+    [Parameter] public int Rotation { get; set; }
+
+    private readonly string clipId = "floor-" + Guid.NewGuid().ToString("N")[..8];
+    private RenderModel model = default!;
+    private double width, height;
+
+    private double Pad => CellSize * 0.25;
+
+    protected override void OnParametersSet()
+    {
+        model = GeometryBuilder.Build(Geomorph, Rotation);
+        width = model.Bounds.Width * CellSize + 2 * Pad;
+        height = model.Bounds.Height * CellSize + 2 * Pad;
+    }
+
+    private static string N(double pixels) => SvgPath.Number(pixels);
+    private string P(double cells) => SvgPath.Number(cells * CellSize);
+
+    private RenderFragment Floor(FloorShape shape) => shape switch
+    {
+        FloorCircle c => @<circle cx="@P(c.Center.X)" cy="@P(c.Center.Y)" r="@P(c.Radius)" />,
+        FloorPath p => @<path d="@SvgPath.Closed(p.Segments, CellSize)" />,
+        _ => @<g></g>,
+    };
+}
